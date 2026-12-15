@@ -536,6 +536,7 @@ class Linear(nn.Module, OFTLayer):
                     orig_weight = torch.transpose(orig_weight, 0, 1)
                     orig_weight = torch.mm(oft_mat, orig_weight.to(oft_mat.dtype))
                     orig_weight = torch.transpose(orig_weight, 0, 1)
+                    orig_weight = orig_weight.to(orig_dtype)
 
                     if safe_merge:
                         # Note that safe_merge will be slower than the normal merge
@@ -545,7 +546,7 @@ class Linear(nn.Module, OFTLayer):
                                 f"NaNs detected in the merged weights. The adapter {active_adapter} seems to be broken"
                             )
 
-                    self.set_base_weight(orig_weight.contiguous().to(orig_dtype))
+                    self.set_base_weight(orig_weight.contiguous())
                 else:
                     # Non-quantized unsafe merge: write the result directly into the
                     # existing weight storage to avoid the extra copy that
@@ -801,6 +802,7 @@ class Conv2d(nn.Module, OFTLayer):
                     orig_weight = torch.mm(oft_mat, orig_weight.to(oft_mat.dtype))
                     orig_weight = torch.transpose(orig_weight, 0, 1)
                     orig_weight = orig_weight.view(weight_shape)
+                    orig_weight = orig_weight.to(orig_dtype)
 
                     if safe_merge:
                         # Note that safe_merge will be slower than the normal merge
@@ -810,7 +812,7 @@ class Conv2d(nn.Module, OFTLayer):
                                 f"NaNs detected in the merged weights. The adapter {active_adapter} seems to be broken"
                             )
 
-                    self.set_base_weight(orig_weight.contiguous().to(orig_dtype))
+                    self.set_base_weight(orig_weight.contiguous())
                 else:
                     # Non-quantized unsafe merge: write the result directly into the
                     # existing weight storage to avoid the extra copy that
@@ -1026,6 +1028,7 @@ class Embedding(nn.Module, OFTLayer):
                     orig_weight = self.get_base_weight()
                     orig_dtype = orig_weight.dtype
                     orig_weight = torch.mm(orig_weight.to(oft_mat.dtype), oft_mat)
+                    orig_weight = orig_weight.to(orig_dtype)
 
                     if safe_merge:
                         # Note that safe_merge will be slower than the normal merge
@@ -1035,7 +1038,7 @@ class Embedding(nn.Module, OFTLayer):
                                 f"NaNs detected in the merged weights. The adapter {active_adapter} seems to be broken"
                             )
 
-                    self.set_base_weight(orig_weight.contiguous().to(orig_dtype))
+                    self.set_base_weight(orig_weight.contiguous())
                 else:
                     # Non-quantized unsafe merge: write the result directly into the
                     # existing weight storage to avoid the extra copy that

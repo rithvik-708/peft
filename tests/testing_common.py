@@ -1336,6 +1336,51 @@ class PeftCommonTester:
             # no error is only acceptable if this method does not merge the bias at all
             assert torch.equal(base_layer.bias, orig_bias)
 
+    def _test_safe_merge_overflow_in_base_dtype_leaves_base_layer_unchanged(self, model_id, config_cls, config_kwargs):
+        # The adapter weights stay in float32 while the base layer is float16, so a merged tensor can be finite in
+        # float32 and only overflow once it is converted to float16. safe_merge must check the tensor that is actually
+        # written, otherwise it raises nothing and writes inf into the base layer.
+        if issubclass(config_cls, LNTuningConfig):
+            pytest.skip("LN tuning swaps the layer on merge, so there is no merged tensor to validate.")
+        torch.manual_seed(0)
+
+        with hub_online_once(model_id):
+            model = self.transformers_class.from_pretrained(model_id)
+            config = config_cls(**config_kwargs)
+            model = get_peft_model(model.to(self.torch_device).half(), config)
+
+        layers = [
+            layer
+            for layer in self._get_mergeable_tuner_layers(model)
+            if any(param.requires_grad for param in layer.parameters())
+        ]
+        if not layers:
+            pytest.skip("No mergeable tuner layers in this model.")
+
+        layer = layers[0]
+        base_layer = layer.get_base_layer()
+        with torch.no_grad():
+            # close to the float16 maximum of 65504, so that any adapter that scales or adds to it overflows
+            base_layer.weight.fill_(60000)
+            if getattr(base_layer, "bias", None) is not None:
+                base_layer.bias.fill_(60000)
+            for param in layer.parameters():
+                if param.requires_grad:
+                    param.fill_(2.0)
+        orig_weight = base_layer.weight.detach().clone()
+        orig_bias = base_layer.bias.detach().clone() if getattr(base_layer, "bias", None) is not None else None
+
+        try:
+            model.merge_adapter(safe_merge=True)
+        except ValueError as exc:
+            assert "NaNs detected" in str(exc)
+            self._assert_base_layer_unchanged(layer, orig_weight, orig_bias)
+        else:
+            # no error is only acceptable if what was written is finite
+            assert torch.isfinite(base_layer.weight).all()
+            if orig_bias is not None:
+                assert torch.isfinite(base_layer.bias).all()
+
     def _test_mixed_adapter_batches(self, model_id, config_cls, config_kwargs):
         # Test for mixing different adapters in a single batch by passing the adapter_names argument
         if config_cls not in (LoraConfig, RoadConfig):

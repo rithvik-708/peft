@@ -519,13 +519,14 @@ class Linear(nn.Module, BOFTLayer):
                     orig_weight = torch.mm(butterfly_oft_mat, orig_weight.to(butterfly_oft_mat.dtype))
                     orig_weight = torch.transpose(orig_weight, 0, 1)
                     orig_weight = orig_weight * boft_s
+                    orig_weight = orig_weight.to(orig_dtype)
 
                     if not torch.isfinite(orig_weight).all():
                         raise ValueError(
                             f"NaNs detected in the merged weights. The adapter {active_adapter} seems to be broken"
                         )
 
-                    self.set_base_weight(orig_weight.contiguous().to(orig_dtype))
+                    self.set_base_weight(orig_weight.contiguous())
                 else:
                     butterfly_oft_mat, boft_s = self.get_delta_weight(active_adapter)
                     orig_weight = torch.transpose(orig_weight, 0, 1)
@@ -858,13 +859,14 @@ class Conv2d(nn.Module, BOFTLayer):
                     orig_weight = orig_weight.view(
                         self.out_features, self.in_features, base_layer.kernel_size[0], base_layer.kernel_size[1]
                     )
+                    orig_weight = orig_weight.to(orig_dtype)
 
                     if not torch.isfinite(orig_weight).all():
                         raise ValueError(
                             f"NaNs detected in the merged weights. The adapter {active_adapter} seems to be broken"
                         )
 
-                    self.set_base_weight(orig_weight.contiguous().to(orig_dtype))
+                    self.set_base_weight(orig_weight.contiguous())
                 else:
                     butterfly_oft_mat, boft_s = self.get_delta_weight(active_adapter)
 
